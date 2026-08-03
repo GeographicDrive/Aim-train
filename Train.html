@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ultimate Aim Trainer</title>
+    <style>
+        :root {
+            --bg-color: #1e1e24;
+            --panel-bg: rgba(20, 20, 25, 0.95);
+            --accent: #ff4757;
+            --text: #f1f2f6;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            touch-action: none; /* Previene zoom en móviles */
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* Panel de Configuración */
+        #settingsPanel {
+            position: absolute;
+            top: 0;
+            left: -350px;
+            width: 300px;
+            height: 100%;
+            background: var(--panel-bg);
+            border-right: 2px solid var(--accent);
+            padding: 20px;
+            box-sizing: border-box;
+            transition: left 0.3s ease;
+            overflow-y: auto;
+            z-index: 100;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+        }
+
+        #settingsPanel.open {
+            left: 0;
+        }
+
+        #toggleSettings {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            z-index: 101;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+        }
+        
+        #toggleSettings:active { transform: scale(0.95); }
+
+        .setting-group { margin-bottom: 15px; }
+        .setting-group label { display: block; font-size: 13px; margin-bottom: 5px; color: #ced6e0; }
+        .setting-group input[type="range"] { width: 100%; accent-color: var(--accent); }
+        .setting-group input[type="color"] { width: 100%; height: 30px; border: none; cursor: pointer; }
+        .setting-group select, .setting-group input[type="number"] {
+            width: 100%; padding: 5px; background: #2f3542; color: white; border: 1px solid #57606f; border-radius: 4px;
+        }
+        .setting-group.checkbox { display: flex; align-items: center; justify-content: space-between; }
+        .setting-group.checkbox input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+        h2 { margin-top: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); border-bottom: 1px solid #57606f; padding-bottom: 10px;}
+
+        /* HUD Estadísticas */
+        #hud {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 15px 20px;
+            border-radius: 8px;
+            pointer-events: none;
+            font-size: 16px;
+            border: 1px solid #57606f;
+        }
+        .stat { margin: 5px 0; }
+        .stat span { font-weight: bold; color: var(--accent); }
+
+        #resetStats {
+            width: 100%;
+            background: #2f3542;
+            color: white;
+            border: 1px solid #57606f;
+            padding: 10px;
+            margin-top: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            border-radius: 4px;
+        }
+        #resetStats:hover { background: #57606f; }
+
+        /* Valor en vivo de los sliders */
+        .val-display { float: right; color: var(--accent); font-weight: bold; }
+
+        #paramsBlock.disabled-block {
+            opacity: 0.4;
+            pointer-events: none;
+            filter: grayscale(60%);
+        }
+    </style>
+</head>
+<body>
+
+    <button id="toggleSettings">⚙️ Configuración</button>
+
+    <div id="settingsPanel">
+        <h2>Modo Inteligente</h2>
+
+        <div class="setting-group checkbox">
+            <label>¿Activar Modo Inteligente?</label>
+            <input type="checkbox" id="smartMode">
+        </div>
+
+        <div class="setting-group">
+            <label>Nivel de Dificultad Actual <span id="v-difficulty" class="val-display">50%</span></label>
+        </div>
+
+        <h2 id="paramsTitle">Parámetros</h2>
+
+        <div id="paramsBlock">
+        <div class="setting-group">
+            <label>Máx. Puntos Simultáneos <span id="v-maxTargets" class="val-display">5</span></label>
+            <input type="range" id="maxTargets" min="1" max="50" value="5">
+        </div>
+
+        <div class="setting-group">
+            <label>Intervalo de Aparición (ms) <span id="v-spawnRate" class="val-display">500</span></label>
+            <input type="range" id="spawnRate" min="50" max="3000" value="500" step="50">
+        </div>
+
+        <div class="setting-group">
+            <label>Tiempo de Vida (ms) <span id="v-lifeSpan" class="val-display">2000</span></label>
+            <input type="range" id="lifeSpan" min="500" max="5000" value="2000" step="100">
+        </div>
+
+        <div class="setting-group">
+            <label>Tamaño Base <span id="v-targetSize" class="val-display">30</span></label>
+            <input type="range" id="targetSize" min="10" max="100" value="30">
+        </div>
+
+        <div class="setting-group checkbox">
+            <label>¿Encoger con el tiempo?</label>
+            <input type="checkbox" id="shrink">
+        </div>
+
+        <h2>Físicas</h2>
+
+        <div class="setting-group checkbox">
+            <label>¿Se mueven?</label>
+            <input type="checkbox" id="isMoving" checked>
+        </div>
+
+        <div class="setting-group">
+            <label>Velocidad <span id="v-speed" class="val-display">3</span></label>
+            <input type="range" id="speed" min="1" max="20" value="3" step="0.5">
+        </div>
+
+        <div class="setting-group">
+            <label>Patrón de Movimiento</label>
+            <select id="movePattern">
+                <option value="linear">Línea recta (Rebote)</option>
+                <option value="erratic">Errático (Tiembla)</option>
+            </select>
+        </div>
+        </div>
+
+        <h2>Estética</h2>
+
+        <div class="setting-group">
+            <label>Forma del objetivo</label>
+            <select id="shape">
+                <option value="circle">Círculo</option>
+                <option value="square">Cuadrado</option>
+                <option value="diamond">Diamante</option>
+            </select>
+        </div>
+
+        <div class="setting-group">
+            <label>Color de Puntos</label>
+            <select id="colorMode">
+                <option value="solid">Fijo</option>
+                <option value="random">Aleatorio en cada punto</option>
+            </select>
+        </div>
+
+        <div class="setting-group" id="solidColorGroup">
+            <label>Color Fijo</label>
+            <input type="color" id="targetColor" value="#ff4757">
+        </div>
+
+        <div class="setting-group">
+            <label>Color de Fondo</label>
+            <input type="color" id="bgColor" value="#1e1e24">
+        </div>
+
+        <button id="resetStats">Reiniciar Estadísticas</button>
+    </div>
+
+    <div id="hud">
+        <div class="stat">Puntería: <span id="s-accuracy">100</span>%</div>
+        <div class="stat">Aciertos: <span id="s-hits">0</span></div>
+        <div class="stat">Fallos: <span id="s-misses">0</span></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        // Elementos UI
+        const btnToggle = document.getElementById('toggleSettings');
+        const panel = document.getElementById('settingsPanel');
+        
+        // Estado del juego
+        let targets = [];
+        let lastSpawnTime = 0;
+        let stats = { hits: 0, misses: 0, clicks: 0 };
+
+        // ---- Modo Inteligente ----
+        const smartModeCheckbox = document.getElementById('smartMode');
+        const paramsBlock = document.getElementById('paramsBlock');
+        let difficulty = 0.5; // 0 = muy fácil, 1 = muy difícil
+        const DIFF_UP_HIT = 0.035;      // sube al acertar
+        const DIFF_DOWN_MISS = 0.06;    // baja al fallar (más rápido que sube)
+        const DIFF_DOWN_TIMEOUT = 0.08; // baja aún más si el objetivo expira sin ser tocado
+
+        function isSmart() { return smartModeCheckbox.checked; }
+
+        function adjustDifficulty(delta) {
+            if (!isSmart()) return;
+            difficulty = Math.min(1, Math.max(0, difficulty + delta));
+            document.getElementById('v-difficulty').innerText = Math.round(difficulty * 100) + '%';
+        }
+
+        smartModeCheckbox.addEventListener('change', () => {
+            paramsBlock.classList.toggle('disabled-block', isSmart());
+        });
+
+        // Interpolación lineal
+        function lerp(a, b, t) { return a + (b - a) * t; }
+
+        // Mapea la dificultad (0-1) a cada parámetro del juego
+        const smartParams = {
+            maxTargets: () => Math.round(lerp(2, 12, difficulty)),
+            spawnRate: () => Math.round(lerp(1300, 200, difficulty)),
+            lifeSpan: () => Math.round(lerp(2600, 650, difficulty)),
+            size: () => Math.round(lerp(55, 18, difficulty)),
+            speed: () => lerp(1.5, 13, difficulty),
+            shrink: () => difficulty > 0.55,
+            moving: () => difficulty > 0.15,
+            pattern: () => difficulty > 0.75 ? 'erratic' : 'linear'
+        };
+
+        // Leer configuraciones (usa Modo Inteligente si está activo)
+        const C = {
+            maxTargets: () => isSmart() ? smartParams.maxTargets() : parseInt(document.getElementById('maxTargets').value),
+            spawnRate: () => isSmart() ? smartParams.spawnRate() : parseInt(document.getElementById('spawnRate').value),
+            lifeSpan: () => isSmart() ? smartParams.lifeSpan() : parseInt(document.getElementById('lifeSpan').value),
+            size: () => isSmart() ? smartParams.size() : parseInt(document.getElementById('targetSize').value),
+            shrink: () => isSmart() ? smartParams.shrink() : document.getElementById('shrink').checked,
+            moving: () => isSmart() ? smartParams.moving() : document.getElementById('isMoving').checked,
+            speed: () => isSmart() ? smartParams.speed() : parseFloat(document.getElementById('speed').value),
+            pattern: () => isSmart() ? smartParams.pattern() : document.getElementById('movePattern').value,
+            shape: () => document.getElementById('shape').value,
+            colorMode: () => document.getElementById('colorMode').value,
+            targetColor: () => document.getElementById('targetColor').value,
+            bgColor: () => document.getElementById('bgColor').value
+        };
+
+        // Actualizar displays numéricos de los sliders
+        document.querySelectorAll('input[type="range"]').forEach(slider => {
+            slider.addEventListener('input', (e) => {
+                document.getElementById('v-' + e.target.id).innerText = e.target.value;
+            });
+        });
+
+        document.getElementById('colorMode').addEventListener('change', (e) => {
+            document.getElementById('solidColorGroup').style.display = e.target.value === 'solid' ? 'block' : 'none';
+        });
+
+        // Toggle Menú
+        btnToggle.addEventListener('click', () => {
+            panel.classList.toggle('open');
+            btnToggle.style.left = panel.classList.contains('open') ? '320px' : '20px';
+        });
+
+        // Ajustar Canvas
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Clase Objetivo (Target)
+        class Target {
+            constructor() {
+                this.baseSize = C.size();
+                this.size = this.baseSize;
+                this.x = Math.random() * (width - this.size * 2) + this.size;
+                this.y = Math.random() * (height - this.size * 2) + this.size;
+                this.lifeTime = C.lifeSpan();
+                this.maxLife = this.lifeTime;
+                this.shape = C.shape();
+                
+                // Color
+                if (C.colorMode() === 'random') {
+                    this.color = `hsl(${Math.random() * 360}, 80%, 60%)`;
+                } else {
+                    this.color = C.targetColor();
+                }
+
+                // Movimiento
+                let angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle) * C.speed();
+                this.vy = Math.sin(angle) * C.speed();
+            }
+
+            update(dt) {
+                this.lifeTime -= dt;
+
+                if (C.shrink()) {
+                    let ratio = Math.max(0.1, this.lifeTime / this.maxLife);
+                    this.size = this.baseSize * ratio;
+                }
+
+                if (C.moving()) {
+                    if (C.pattern() === 'erratic') {
+                        // Cambios de dirección rápidos
+                        if (Math.random() < 0.1) {
+                            let angle = Math.random() * Math.PI * 2;
+                            this.vx = Math.cos(angle) * C.speed();
+                            this.vy = Math.sin(angle) * C.speed();
+                        }
+                    }
+
+                    this.x += this.vx;
+                    this.y += this.vy;
+
+                    // Rebote en paredes
+                    if (this.x - this.size < 0 || this.x + this.size > width) this.vx *= -1;
+                    if (this.y - this.size < 0 || this.y + this.size > height) this.vy *= -1;
+                }
+
+                return this.lifeTime > 0;
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+
+                if (this.shape === 'circle') {
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                } else if (this.shape === 'square') {
+                    ctx.rect(this.x - this.size, this.y - this.size, this.size * 2, this.size * 2);
+                } else if (this.shape === 'diamond') {
+                    ctx.moveTo(this.x, this.y - this.size);
+                    ctx.lineTo(this.x + this.size, this.y);
+                    ctx.lineTo(this.x, this.y + this.size);
+                    ctx.lineTo(this.x - this.size, this.y);
+                }
+                
+                ctx.fill();
+                ctx.closePath();
+            }
+        }
+
+        // Interacción (Clic / Toque)
+        function handleHit(e) {
+            // No registrar si se clickea el menú
+            if(e.clientX < 300 && panel.classList.contains('open')) return;
+            if(e.target === btnToggle) return;
+
+            stats.clicks++;
+            let hitAny = false;
+
+            // Recorrer al revés para priorizar los objetivos pintados encima
+            for (let i = targets.length - 1; i >= 0; i--) {
+                let t = targets[i];
+                let dx = e.clientX - t.x;
+                let dy = e.clientY - t.y;
+                let distance = Math.hypot(dx, dy);
+
+                // Lógica de colisión aproximada para todas las formas usando un círculo base
+                if (distance <= t.size) {
+                    targets.splice(i, 1);
+                    stats.hits++;
+                    hitAny = true;
+                    adjustDifficulty(DIFF_UP_HIT);
+                    break; // Solo matar un objetivo por click
+                }
+            }
+
+            if (!hitAny) {
+                stats.misses++;
+                adjustDifficulty(-DIFF_DOWN_MISS);
+            }
+            updateStats();
+        }
+
+        canvas.addEventListener('pointerdown', handleHit);
+
+        // UI Estadísticas
+        function updateStats() {
+            document.getElementById('s-hits').innerText = stats.hits;
+            document.getElementById('s-misses').innerText = stats.misses;
+            let acc = stats.clicks > 0 ? (stats.hits / stats.clicks) * 100 : 100;
+            document.getElementById('s-accuracy').innerText = acc.toFixed(1);
+        }
+
+        document.getElementById('resetStats').addEventListener('click', () => {
+            stats = { hits: 0, misses: 0, clicks: 0 };
+            targets = [];
+            difficulty = 0.5;
+            document.getElementById('v-difficulty').innerText = '50%';
+            updateStats();
+        });
+
+        // Bucle Principal
+        let lastTime = performance.now();
+
+        function gameLoop(time) {
+            let dt = time - lastTime;
+            lastTime = time;
+
+            // Actualizar fondo
+            document.body.style.backgroundColor = C.bgColor();
+            ctx.clearRect(0, 0, width, height);
+
+            // Spawnear
+            if (time - lastSpawnTime > C.spawnRate() && targets.length < C.maxTargets()) {
+                targets.push(new Target());
+                lastSpawnTime = time;
+            }
+
+            // Actualizar y dibujar
+            for (let i = targets.length - 1; i >= 0; i--) {
+                let isAlive = targets[i].update(dt);
+                if (isAlive) {
+                    targets[i].draw(ctx);
+                } else {
+                    targets.splice(i, 1); // Muere por tiempo
+                    stats.misses++;
+                    adjustDifficulty(-DIFF_DOWN_TIMEOUT);
+                    updateStats();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        requestAnimationFrame(gameLoop);
+
+    </script>
+</body>
+</html>
