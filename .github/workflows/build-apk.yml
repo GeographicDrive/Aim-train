@@ -1,0 +1,65 @@
+name: Build APK
+
+# Se ejecuta al hacer push a main o manualmente desde la pestaña Actions
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar Cordova
+        run: npm install -g cordova
+
+      - name: Crear proyecto Cordova
+        run: |
+          cordova create cordova-app com.aimtrainer.app "Aim Trainer"
+          cd cordova-app
+          cordova platform add android
+
+      - name: Copiar el juego dentro de www/
+        run: |
+          rm -f cordova-app/www/index.html
+          cp Train.html cordova-app/www/index.html
+          # Si tuvieras imágenes, css o js sueltos, cópialos también aquí, ej:
+          # cp -r assets cordova-app/www/assets
+
+      - name: Aceptar licencias del Android SDK
+        run: yes | sdkmanager --licenses || true
+
+      - name: Compilar APK (debug)
+        working-directory: cordova-app
+        run: cordova build android --debug
+
+      - name: Ubicar el APK generado
+        id: locate_apk
+        run: |
+          APK_PATH=$(find cordova-app -name "*.apk" | head -n 1)
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "APK generado en: $APK_PATH"
+
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: aim-trainer-apk
+          path: ${{ steps.locate_apk.outputs.apk_path }}
